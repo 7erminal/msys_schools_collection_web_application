@@ -28,7 +28,7 @@ Endpoints, request bodies and mappings are all in `src/lib/api.ts`; DTO types in
 | Call | Method and endpoint | Body |
 | --- | --- | --- |
 | Login | `POST /v1/auth/user/login` | `Username`, `Password`, `ClientId` |
-| User details | `GET /agent/api/get-user-details` | none (access token) |
+| User details | `POST /v1/agent/api/get-user-details` | none (access token) |
 | Register | `POST /v1/auth/register-user` | `RequestId`, `ClientId` (number), `Name`, `Email`, `Gender`, `MobileNumber`, `Password`, `Dob`, `Username`, `Role` |
 | Refresh token | `POST /v1/auth/refresh-user-access-token` | `token` (the refresh token) |
 | Name inquiry | `POST /v1/api/name-inquiry` | `MobileNumber`, `ClientId` |
@@ -41,10 +41,10 @@ refreshed once and the request replayed; if the refresh fails the agent is signe
 
 Assumptions to confirm against the backend:
 
-- User details is a `GET` at `/agent/api/...` (no `/v1` prefix), as specified.
+- User details is a `POST /v1/agent/api/get-user-details` with no body.
 - `AgentCode` = the user's `Username`; `FromDate` / `ToDate` are `YYYY-MM-DD`.
 - `MobileNumber` is sent as typed (`0241234567`).
-- Deposit `destination` = client ID; `source` = telco code (`MTN` / `TELECEL` / `AT`) for MoMo or `CASH`; `payment_method` = `MOMO` or `CASH`.
+- Deposit `destination` = the payer's number entered in the form (the agent's own phone for cash); `customerNumber` = the agent's `PhoneNumber` from the user details; `source` = telco code (`MTN` / `TELECEL` / `AT`) for MoMo or `CASH`; `payment_method` = `MOMO` or `CASH`.
 - Transaction `Status` text containing success/complete/approved/paid counts as successful, fail/declined/reversed/rejected as failed, anything else as pending. Only successful ones count towards "Collected today".
 - Register: `Role` = `AGENT`, `Gender` = `Male` / `Female`, `Dob` = `YYYY-MM-DD`, `RequestId` = a generated UUID, `ClientId` = the numeric client ID typed in the form.
 - An expired access token is signalled by HTTP 401.

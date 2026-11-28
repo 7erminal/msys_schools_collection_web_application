@@ -34,7 +34,7 @@ export const ENDPOINTS = {
   login: '/v1/auth/user/login',
   register: '/v1/auth/register-user',
   refresh: '/v1/auth/refresh-user-access-token',
-  userDetails: '/agent/api/get-user-details',
+  userDetails: '/v1/agent/api/get-user-details',
   nameInquiry: '/v1/api/name-inquiry',
   deposit: '/v1/agent/api/deposit',
   transactions: '/v1/agent/api/get-agent-transactions',
@@ -267,6 +267,7 @@ export async function login(username: string, password: string, clientId: string
         username: user.Username || username,
         fullName: user.FullName || user.Username || username,
         agentCode: user.Username || username,
+        phoneNumber: user.PhoneNumber || '',
       }
     })
   } catch (err) {
@@ -286,7 +287,7 @@ export function logout(): void {
 }
 
 export async function getUserDetails(auth: Tokens, opts: CallOptions = {}): Promise<UserGateway> {
-  const res = await request<UserGatewayResponseDTO>('GET', ENDPOINTS.userDetails, undefined, auth, false, opts)
+  const res = await request<UserGatewayResponseDTO>('POST', ENDPOINTS.userDetails, undefined, auth, false, opts)
   if (!res.Result) throw new ApiError(res.StatusDesc || 'Could not load your user details.', 200)
   return res.Result
 }
@@ -366,9 +367,9 @@ export async function deposit(input: DepositInput, session: Session, opts: CallO
   const isMomo = input.method === 'MOMO'
   const body: AgentDepositRequest = {
     customerName: input.customerName,
-    customerNumber: input.customerNumber,
+    customerNumber: session.phoneNumber,
     amount: input.amount,
-    destination: session.clientId,
+    destination: input.customerNumber,
     source: isMomo && input.telco ? input.telco.code : 'CASH',
     payment_method: input.method,
     client_id: session.clientId,
@@ -378,7 +379,7 @@ export async function deposit(input: DepositInput, session: Session, opts: CallO
     reference: res.Result?.TransactionReference || '—',
     date: new Date().toISOString(),
     customerName: input.customerName,
-    customerNumber: input.customerNumber,
+    customerNumber: session.phoneNumber,
     amount: res.Result?.Amount || input.amount,
     currency: res.Result?.Currency || 'GHS',
     channel: isMomo ? `Mobile Money · ${input.telco?.label ?? ''}` : 'Cash',

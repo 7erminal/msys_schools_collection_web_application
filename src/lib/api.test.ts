@@ -16,6 +16,7 @@ const SESSION: Session = {
   username: 'agent',
   fullName: 'Agent Name',
   agentCode: 'agent',
+  phoneNumber: '0200000000',
 }
 
 const txnsBody = (extra = '') => `{"Success":true,"StatusDesc":"OK","Result":[]${extra}}`
@@ -131,7 +132,7 @@ describe.skipIf(MOCK)('sign in', () => {
       if (call.url.endsWith('/v1/auth/user/login')) {
         return { status: 200, body: '{"StatusCode":true,"Result":{"Token":{"AccessToken":"A","RefreshToken":"R","TokenType":"Bearer"}}}' }
       }
-      if (call.url.endsWith('/agent/api/get-user-details')) {
+      if (call.url.endsWith('/v1/agent/api/get-user-details')) {
         return { status: 200, body: '{"Success":true,"Result":{"Username":"agent","FullName":"Agent"}}' }
       }
       return { status: 200, body: '{"Success":true,"Result":[]}' }
