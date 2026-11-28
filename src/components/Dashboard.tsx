@@ -4,6 +4,7 @@ import { dateTime, isToday, money } from '../lib/store'
 import type { Collection, Session } from '../lib/types'
 import DepositForm from './DepositForm'
 import Receipt from './Receipt'
+import ErrorRef, { errorRefs } from './ErrorRef'
 import { Alert, Logo } from './ui'
 
 const RANGES = [
@@ -17,6 +18,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
   const [items, setItems] = useState<Collection[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [refs, setRefs] = useState<{ requestId?: string; traceId?: string }>({})
   const [receipt, setReceipt] = useState<Collection | null>(null)
   const seq = useRef(0)
 
@@ -28,7 +30,10 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
       const list = await getTransactions(session, days)
       if (mine === seq.current) setItems(list)
     } catch (err) {
-      if (mine === seq.current) setError(errorMessage(err, 'Could not load collections.'))
+      if (mine === seq.current) {
+        setError(errorMessage(err, 'Could not load collections.'))
+        setRefs(errorRefs(err))
+      }
     } finally {
       if (mine === seq.current) setLoading(false)
     }
@@ -81,6 +86,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
             {error && (
               <Alert>
                 {error}{' '}
+                <ErrorRef {...refs} />
                 <button type="button" className="link" onClick={load}>Try again</button>
               </Alert>
             )}

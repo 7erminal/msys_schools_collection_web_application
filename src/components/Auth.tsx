@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { errorMessage, login, registerUser } from '../lib/api'
 import type { Session } from '../lib/types'
+import ErrorRef, { errorRefs } from './ErrorRef'
 import { Alert, Button, Field, Logo } from './ui'
 
 const EMPTY = { name: '', username: '', gender: '', dob: '', phone: '', email: '', password: '', confirm: '', clientId: '' }
@@ -14,6 +15,7 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
   const [form, setForm] = useState(EMPTY)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [refs, setRefs] = useState<{ requestId?: string; traceId?: string }>({})
   const [success, setSuccess] = useState('')
   const isRegister = mode === 'register'
 
@@ -21,6 +23,7 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
   const switchMode = (m: Mode) => {
     setMode(m)
     setError('')
+    setRefs({})
     setSuccess('')
   }
 
@@ -62,6 +65,7 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
       }
     } catch (err) {
       setError(errorMessage(err, 'Something went wrong. Please try again.'))
+      setRefs(errorRefs(err))
     } finally {
       setLoading(false)
     }
@@ -87,6 +91,7 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
 
         <form onSubmit={submit} noValidate>
           <Alert>{error}</Alert>
+          {error && <ErrorRef {...refs} />}
           <Alert kind="success">{success}</Alert>
           {!error && !success && notice && <Alert>{notice}</Alert>}
 
