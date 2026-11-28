@@ -190,3 +190,24 @@ select { font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--teal)
 .field select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.15); }
 .field input[type='date'] { min-height: 49px; }
 .auth-card { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+/* ---------- error reference ---------- */
+.error-ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted, #5b6b66);
+}
+.error-ref code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(13, 148, 136, 0.08);
+  border-radius: 6px;
+  padding: 1px 6px;
+  letter-spacing: 0.02em;
+}
+.error-ref + .link,
+.alert .error-ref { margin-top: 6px; }
+.alert .error-ref { width: 100%; }

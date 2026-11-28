@@ -1,5 +1,6 @@
 // All backend calls live here. If an endpoint, field name or mapping differs
 // from the backend, this is the only file to touch.
+import { backendFetch, type BackendResponse } from './http'
 import { mockRequest } from './mock'
 import type {
   AgentDepositRequest,
@@ -19,6 +20,9 @@ import type {
   UserGatewayResponseDTO,
   UserLoginResponse,
 } from './types'
+import { withTrace, type Trace } from './trace'
+import { log } from './logger'
+import { rotateSession } from './session'
 
 const env = import.meta.env
 export const MOCK = env.VITE_MOCK_API === 'true'
@@ -42,11 +46,25 @@ export const TELCOS: Telco[] = [
   { id: 'AT', label: 'AT', sub: 'Money', code: env.VITE_BILLER_AT || 'AT' },
 ]
 
+/** Extra request context, attached additively. All fields are optional. */
+export interface ErrorRefs {
+  requestId?: string
+  traceId?: string
+  /** Upstream error code from a standard `{ error: { code } }` body. */
+  code?: string
+}
+
 export class ApiError extends Error {
   status: number
-  constructor(message: string, status: number) {
+  requestId?: string
+  traceId?: string
+  code?: string
+  constructor(message: string, status: number, refs?: ErrorRefs) {
     super(message)
     this.status = status
+    if (refs?.requestId) this.requestId = refs.requestId
+    if (refs?.traceId) this.traceId = refs.traceId
+    if (refs?.code) this.code = refs.code
   }
 }
 
@@ -108,6 +126,30 @@ const messageOf = (data: unknown): string => {
   return ''
 }
 
+/**
+ * Standard gateway error body: `{ "error": { "code", "message", "request_id" } }`.
+ * Returns undefined for anything else, so legacy shapes are left alone.
+ */
+function standardError(data: unknown): { code?: string; requestId?: string } | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  const e = (data as { error?: unknown }).error
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined
+  const body = e as Record<string, unknown>
+  const out: { code?: string; requestId?: string } = {}
+  if (typeof body.code === 'string' && body.code) out.code = body.code
+  if (typeof body.request_id === 'string' && body.request_id) out.requestId = body.request_id
+  return out.code || out.requestId ? out : undefined
+}
+
+/** Server `X-Request-Id` header, if the gateway exposed it to JS (CORS). */
+const headerRequestId = (res: Response): string | undefined => {
+  try {
+    return res.headers.get('X-Request-Id') || undefined
+  } catch {
+    return undefined
+  }
+}
+
 // The API reports failures inside the body (Success / StatusCode = false), often with HTTP 200.
 const bodySaysFailed = (data: unknown): boolean => {
   if (!data || typeof data !== 'object') return false
@@ -119,13 +161,18 @@ const bodySaysFailed = (data: unknown): boolean => {
  * `auth`: pass the session (or fresh login tokens) for authenticated calls.
  * The live tokens are preferred over the ones passed in, as those may be stale after a refresh.
  */
-async function request<T>(method: 'GET' | 'POST', path: string, body?: object, auth?: Tokens, isRetry = false): Promise<T> {
+export interface CallOptions {
+  /** Trace from `withTrace`; omit to use the implicit per-action trace. */
+  trace?: Trace
+}
+
+async function request<T>(method: 'GET' | 'POST', path: string, body?: object, auth?: Tokens, isRetry = false, opts: CallOptions = {}): Promise<T> {
   if (MOCK) return mockRequest(path, body) as Promise<T>
   const sent = auth ? (live ?? auth) : undefined
 
-  let res: Response
+  let call: BackendResponse
   try {
-    res = await fetch(BASE + path, {
+    call = await backendFetch(BASE + path, {
       method,
       headers: {
         Accept: 'application/json',
@@ -133,21 +180,39 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object, a
         ...(sent ? { Authorization: `${sent.tokenType || 'Bearer'} ${sent.token}` } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
+      trace: opts.trace,
     })
   } catch {
+    // Aborts (navigation, unmount) are not failures; the wrapper already logged them as such.
+    throw new ApiError('Could not reach the server. Check your internet connection and try again.', 0)
+  }
+  const { res, ids, finish } = call
+
+  let data: unknown = null
+  try {
+    const text = await res.text()
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      /* not JSON */
+    }
+  } catch (err) {
+    finish((err as { name?: string } | null)?.name === 'AbortError' ? 'aborted' : 'network_error')
     throw new ApiError('Could not reach the server. Check your internet connection and try again.', 0)
   }
 
-  const text = await res.text()
-  let data: unknown = null
-  try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    /* not JSON */
+  const outcome = (): 'success' | 'http_error' => (res.ok && !bodySaysFailed(data) ? 'success' : 'http_error')
+  // Request ID: response header, then the standard nested body, then the ID we generated.
+  const standard = standardError(data)
+  const refs: ErrorRefs = {
+    requestId: headerRequestId(res) ?? standard?.requestId ?? ids.requestId,
+    traceId: ids.traceId,
   }
+  if (standard?.code) refs.code = standard.code
 
   if (res.status === 401 && sent) {
-    // Access token expired: refresh once and replay the request.
+    finish('http_error')
+    // Access token expired: refresh once and replay the request (a new attempt, new request ID).
     if (!isRetry && live?.refreshToken) {
       // Another request may already have refreshed while this one was in flight.
       const fresh =
@@ -158,44 +223,70 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object, a
               if (err instanceof ApiError && err.status === 0) throw err
               return null
             })
-      if (fresh) return request<T>(method, path, body, fresh, true)
+      if (fresh) return request<T>(method, path, body, fresh, true, opts)
     }
     onUnauthorized()
-    throw new ApiError('Your session has expired. Please sign in again.', 401)
+    throw new ApiError('Your session has expired. Please sign in again.', 401, refs)
   }
+  finish(outcome())
   if (!res.ok || bodySaysFailed(data)) {
-    throw new ApiError(messageOf(data) || `Request failed (${res.status} ${res.statusText || 'error'}).`, res.status)
+    throw new ApiError(messageOf(data) || `Request failed (${res.status} ${res.statusText || 'error'}).`, res.status, refs)
   }
-  if (data === null) throw new ApiError('The server returned an unexpected response.', res.status)
+  if (data === null) throw new ApiError('The server returned an unexpected response.', res.status, refs)
   return data as T
 }
 
 // ------------------------------------------------------------------ auth
 
+/** Signs in and returns the session. Both API calls share one trace ("sign-in"). */
 export async function login(username: string, password: string, clientId: string): Promise<Session> {
-  const res = await request<UserLoginResponse>('POST', ENDPOINTS.login, {
-    Username: username,
-    Password: password,
-    ClientId: clientId,
-  })
-  const token = res.Result?.Token
-  if (!token?.AccessToken) throw new ApiError(res.StatusMessage || 'Login failed: no access token was returned.', 200)
+  try {
+    return await withTrace('sign-in', async (trace) => {
+      const res = await request<UserLoginResponse>(
+        'POST',
+        ENDPOINTS.login,
+        { Username: username, Password: password, ClientId: clientId },
+        undefined,
+        false,
+        { trace },
+      )
+      const token = res.Result?.Token
+      if (!token?.AccessToken) throw new ApiError(res.StatusMessage || 'Login failed: no access token was returned.', 200)
 
-  const auth = toTokens(token)
-  const user = await getUserDetails(auth)
+      const auth = toTokens(token)
+      // The refreshed token must be used by the very next call.
+      live = auth
+      const user = await getUserDetails(auth, { trace })
 
-  return {
-    ...auth,
-    clientId,
-    schoolName: schoolNameFor(user, clientId),
-    username: user.Username || username,
-    fullName: user.FullName || user.Username || username,
-    agentCode: user.Username || username,
+      rotateSession('login')
+      log.info('login_success')
+      return {
+        ...auth,
+        clientId,
+        schoolName: schoolNameFor(user, clientId),
+        username: user.Username || username,
+        fullName: user.FullName || user.Username || username,
+        agentCode: user.Username || username,
+      }
+    })
+  } catch (err) {
+    log.warn('login_failed', { status: err instanceof ApiError ? err.status : undefined })
+    throw err
   }
 }
 
-export async function getUserDetails(auth: Tokens): Promise<UserGateway> {
-  const res = await request<UserGatewayResponseDTO>('GET', ENDPOINTS.userDetails, undefined, auth)
+/**
+ * Clears local tokens and rotates the session ID.
+ * There is no logout endpoint in the API contract; if one is added, send it from
+ * here BEFORE rotating so it carries the old session ID, then rotate regardless.
+ */
+export function logout(): void {
+  live = null
+  rotateSession('logout')
+}
+
+export async function getUserDetails(auth: Tokens, opts: CallOptions = {}): Promise<UserGateway> {
+  const res = await request<UserGatewayResponseDTO>('GET', ENDPOINTS.userDetails, undefined, auth, false, opts)
   if (!res.Result) throw new ApiError(res.StatusDesc || 'Could not load your user details.', 200)
   return res.Result
 }
@@ -225,7 +316,7 @@ export interface RegisterInput {
   clientId: number
 }
 
-export async function registerUser(input: RegisterInput): Promise<UserGateway | null> {
+export async function registerUser(input: RegisterInput, opts: CallOptions = {}): Promise<UserGateway | null> {
   const body: RegisterUserRequest = {
     RequestId: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     ClientId: input.clientId,
@@ -238,18 +329,20 @@ export async function registerUser(input: RegisterInput): Promise<UserGateway | 
     Username: input.username,
     Role: REGISTER_ROLE,
   }
-  const res = await request<UserGatewayResponseDTO>('POST', ENDPOINTS.register, body)
+  const res = await request<UserGatewayResponseDTO>('POST', ENDPOINTS.register, body, undefined, false, opts)
   return res.Result
 }
 
 // --------------------------------------------------------------- deposit
 
-export async function nameInquiry(mobileNumber: string, session: Session): Promise<string> {
+export async function nameInquiry(mobileNumber: string, session: Session, opts: CallOptions = {}): Promise<string> {
   const res = await request<NameInquiryResponse>(
     'POST',
     ENDPOINTS.nameInquiry,
     { MobileNumber: mobileNumber, ClientId: session.clientId },
     session,
+    false,
+    opts,
   )
   const name = (res.Result ?? '').trim()
   if (!name) throw new ApiError(res.StatusMessage || 'No name was found for this number.', 200)
@@ -269,7 +362,7 @@ export interface DepositInput {
  *   destination = the school's client ID
  *   source      = telco code for MoMo, 'CASH' for cash
  */
-export async function deposit(input: DepositInput, session: Session): Promise<Collection> {
+export async function deposit(input: DepositInput, session: Session, opts: CallOptions = {}): Promise<Collection> {
   const isMomo = input.method === 'MOMO'
   const body: AgentDepositRequest = {
     customerName: input.customerName,
@@ -280,7 +373,7 @@ export async function deposit(input: DepositInput, session: Session): Promise<Co
     payment_method: input.method,
     client_id: session.clientId,
   }
-  const res = await request<DepositResponse>('POST', ENDPOINTS.deposit, body, session)
+  const res = await request<DepositResponse>('POST', ENDPOINTS.deposit, body, session, false, opts)
   return {
     reference: res.Result?.TransactionReference || '—',
     date: new Date().toISOString(),
@@ -327,7 +420,7 @@ function toCollection(t: TxnResp, session: Session): Collection {
 }
 
 /** Collections by this agent over the last `days` days (1 = today only), newest first. */
-export async function getTransactions(session: Session, days: number): Promise<Collection[]> {
+export async function getTransactions(session: Session, days: number, opts: CallOptions = {}): Promise<Collection[]> {
   const to = new Date()
   const from = new Date()
   from.setDate(to.getDate() - (days - 1))
@@ -336,6 +429,8 @@ export async function getTransactions(session: Session, days: number): Promise<C
     ENDPOINTS.transactions,
     { AgentCode: session.agentCode, FromDate: ymd(from), ToDate: ymd(to) },
     session,
+    false,
+    opts,
   )
   return (res.Result ?? [])
     .map((t) => toCollection(t, session))

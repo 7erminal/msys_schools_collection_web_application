@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { deposit, errorMessage, nameInquiry, TELCOS } from '../lib/api'
 import { money } from '../lib/store'
 import type { Collection, PaymentMethod, Session, TelcoId } from '../lib/types'
+import ErrorRef, { errorRefs } from './ErrorRef'
 import TelcoLogo from './TelcoLogo'
 import { Alert, Button, Field } from './ui'
 
@@ -11,6 +12,7 @@ interface Lookup {
   status: 'idle' | 'loading' | 'ok' | 'error'
   name: string
   error: string
+  refs?: { requestId?: string; traceId?: string }
 }
 const IDLE: Lookup = { status: 'idle', name: '', error: '' }
 const METHODS: [PaymentMethod, string][] = [['MOMO', '📱 Mobile Money'], ['CASH', '💵 Cash']]
@@ -31,6 +33,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
   const [amount, setAmount] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [refs, setRefs] = useState<{ requestId?: string; traceId?: string }>({})
   const [done, setDone] = useState<Collection | null>(null)
   const [retry, setRetry] = useState(0)
   const lookupSeq = useRef(0)
@@ -56,7 +59,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
         if (seq === lookupSeq.current) setLookup({ status: 'ok', name, error: '' })
       } catch (err) {
         if (seq === lookupSeq.current)
-          setLookup({ status: 'error', name: '', error: errorMessage(err, 'Could not verify this number.') })
+          setLookup({ status: 'error', name: '', error: errorMessage(err, 'Could not verify this number.'), refs: errorRefs(err) })
       }
     }, 350)
     return () => clearTimeout(timer)
@@ -93,6 +96,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
       onCollected()
     } catch (err) {
       setError(errorMessage(err, 'The deposit could not be completed. Please try again.'))
+      setRefs(errorRefs(err))
     } finally {
       setSubmitting(false)
     }
@@ -169,6 +173,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
             <Alert>
               {lookup.error}{' '}
               <button type="button" className="link" onClick={retryLookup}>Try again</button>
+              <ErrorRef {...lookup.refs} />
             </Alert>
           )}
         </>
@@ -193,6 +198,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
       </Field>
 
       <Alert>{error}</Alert>
+      <ErrorRef {...refs} />
 
       <Button type="submit" className="btn-primary btn-block btn-lg" loading={submitting} disabled={!canSubmit}>
         {submitting ? 'Processing…' : amountOk ? `Deposit ${money(amountNum)}` : 'Deposit'}
