@@ -151,6 +151,7 @@ export interface Session extends Tokens {
   fullName: string
   /** Sent as AgentCode when fetching transactions. */
   agentCode: string
+  /** The agent's own phone number, from the user details. */
   phoneNumber: string
 }
 

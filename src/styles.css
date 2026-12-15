@@ -357,3 +357,9 @@ aside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-24); 
   .receipt { box-shadow: none; margin: 0 auto; animation: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- error reference ---------- */
+.error-ref { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8); margin: var(--s-8) 0 0; font-size: var(--fs-14); color: var(--text-muted); }
+.error-ref code { font-family: var(--font-body); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); background: var(--surface-2); border-radius: var(--r-sm); padding: 1px 6px; letter-spacing: 0.02em; }
+.error-ref .link { min-height: 44px; padding: 0 var(--s-4); }
+.alert .error-ref { width: 100%; margin-top: var(--s-4); }
