@@ -48,7 +48,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
 
   return (
     <div className="app">
-      <header className="topbar no-print">
+      <header className="topbar texture no-print">
         <div className="brand">
           <Logo size={40} />
           <div>
@@ -103,7 +103,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
                 {items.map((c, i) => (
                   <li key={c.reference + i}>
                     <button type="button" onClick={() => setReceipt(c)}>
-                      <span className="badge">{c.badge}</span>
+                      <span className="badge" data-kind={c.badge}>{c.badge}</span>
                       <span className="who">
                         <strong>{c.customerName || c.customerNumber || 'Customer'}</strong>
                         <small>{dateTime(c.date)}</small>

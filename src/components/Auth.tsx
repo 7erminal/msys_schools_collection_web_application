@@ -2,7 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { errorMessage, login, registerUser } from '../lib/api'
 import type { Session } from '../lib/types'
 import ErrorRef, { errorRefs } from './ErrorRef'
-import { Alert, Button, Field, Logo, Stamp } from './ui'
+import { Alert, Button, Field, Icon, Logo, Stamp } from './ui'
 
 const EMPTY = { name: '', username: '', gender: '', dob: '', phone: '', email: '', password: '', confirm: '', clientId: '' }
 const today = new Date().toISOString().slice(0, 10)
@@ -73,13 +73,19 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
 
   return (
     <main className="auth">
-      <section className="auth-hero">
+      <section className="auth-hero texture">
         <div className="wordmark">
           <Logo size={40} />
           <span>School Fees Collection</span>
         </div>
         <h1>School fees, collected in seconds.</h1>
         <p>Take Mobile Money or cash at the school gate. The money lands in the school’s account and the parent leaves with a receipt.</p>
+
+        <ul className="perks">
+          <li><Icon name="check" />MTN, Telecel and AT MoMo</li>
+          <li><Icon name="check" />Cash, with a receipt</li>
+          <li><Icon name="check" />Paid into the school’s account</li>
+        </ul>
 
         <figure className="slip" aria-hidden="true">
           <div className="slip-head">

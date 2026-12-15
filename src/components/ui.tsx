@@ -65,8 +65,8 @@ export function Stamp({ status, children }: { status: 'success' | 'failed' | 'pe
 export function Logo({ size = 44 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <rect width="48" height="48" rx="10" fill="#0B6158" />
-      <path d="M24 12 8 20l16 8 13-6.5V31h3V20L24 12Zm-9 15.5V33c0 2.2 4 4 9 4s9-1.8 9-4v-5.5L24 32l-9-4.5Z" fill="#fff" />
+      <rect width="48" height="48" rx="10" fill="#5EEAD4" />
+      <path d="M24 12 8 20l16 8 13-6.5V31h3V20L24 12Zm-9 15.5V33c0 2.2 4 4 9 4s9-1.8 9-4v-5.5L24 32l-9-4.5Z" fill="#0B3D5C" />
     </svg>
   )
 }
