@@ -4,7 +4,7 @@ import { dateTime, isToday, money } from '../lib/store'
 import type { Collection, Session } from '../lib/types'
 import DepositForm from './DepositForm'
 import Receipt from './Receipt'
-import { Alert, Logo } from './ui'
+import { Alert, Icon, Logo } from './ui'
 
 const RANGES = [
   { days: 1, label: 'Today' },
@@ -45,25 +45,28 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
     <div className="app">
       <header className="topbar no-print">
         <div className="brand">
-          <Logo size={38} />
+          <Logo size={40} />
           <div>
             <strong>{session.schoolName}</strong>
-            <span>Agent · {session.fullName}</span>
+            <span>Signed in as {session.fullName}</span>
           </div>
         </div>
-        {MOCK && <span className="demo">DEMO</span>}
-        <button className="btn btn-light" onClick={onLogout} type="button">Sign out</button>
+        {MOCK && <span className="demo" title="Demo mode: no real money moves">Demo</span>}
+        <button className="btn btn-on-dark" onClick={onLogout} type="button">
+          <Icon name="out" />
+          <span>Sign out</span>
+        </button>
       </header>
 
       <main className="grid no-print">
         <DepositForm session={session} onCollected={load} onViewReceipt={setReceipt} />
 
         <aside>
-          <div className="stat">
-            <span>Collected today</span>
-            <b>{loading && items.length === 0 ? '…' : money(todayTotal)}</b>
-            <small>{today.length} successful deposit{today.length === 1 ? '' : 's'}</small>
-          </div>
+          <section className="stat" aria-label="Collected today">
+            <h2>Collected today</h2>
+            <p className="stat-total">{loading && items.length === 0 ? '…' : money(todayTotal)}</p>
+            <p className="stat-note">{today.length} successful deposit{today.length === 1 ? '' : 's'}</p>
+          </section>
 
           <section className="card">
             <div className="card-head">
@@ -74,7 +77,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
                 ))}
               </select>
               <button className="icon-btn" onClick={load} disabled={loading} type="button" title="Refresh" aria-label="Refresh">
-                <span className={loading ? 'spin' : ''} aria-hidden="true">↻</span>
+                <Icon name="refresh" className={loading ? 'spin' : ''} />
               </button>
             </div>
 
@@ -93,7 +96,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
               <ul className={`history ${loading ? 'is-loading' : ''}`}>
                 {items.map((c, i) => (
                   <li key={c.reference + i}>
-                    <button type="button" onClick={() => setReceipt(c)} title="View receipt">
+                    <button type="button" onClick={() => setReceipt(c)}>
                       <span className="badge">{c.badge}</span>
                       <span className="who">
                         <strong>{c.customerName || c.customerNumber || 'Customer'}</strong>

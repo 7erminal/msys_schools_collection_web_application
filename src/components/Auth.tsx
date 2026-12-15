@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { errorMessage, login, registerUser } from '../lib/api'
 import type { Session } from '../lib/types'
-import { Alert, Button, Field, Logo } from './ui'
+import { Alert, Button, Field, Logo, Stamp } from './ui'
 
 const EMPTY = { name: '', username: '', gender: '', dob: '', phone: '', email: '', password: '', confirm: '', clientId: '' }
 const today = new Date().toISOString().slice(0, 10)
@@ -70,13 +70,35 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
   return (
     <main className="auth">
       <section className="auth-hero">
-        <Logo size={56} />
-        <h1>School fees,<br />collected in seconds.</h1>
-        <p>Accept Mobile Money or cash and pay straight into the school's account.</p>
+        <div className="wordmark">
+          <Logo size={40} />
+          <span>School Fees Collection</span>
+        </div>
+        <h1>School fees, collected in seconds.</h1>
+        <p>Take Mobile Money or cash at the school gate. The money lands in the school’s account and the parent leaves with a receipt.</p>
+
+        <figure className="slip" aria-hidden="true">
+          <div className="slip-head">
+            <strong>Fees receipt</strong>
+            <span>Today, 08:14</span>
+          </div>
+          <dl>
+            <div><dt>Paid by</dt><dd>Kwame Mensah</dd></div>
+            <div><dt>For</dt><dd>Term 2 fees</dd></div>
+            <div><dt>Channel</dt><dd>MTN MoMo</dd></div>
+          </dl>
+          <div className="slip-total">
+            <b>GHS 1,250.00</b>
+            <Stamp status="success">Paid</Stamp>
+          </div>
+        </figure>
       </section>
 
-      <section className="card auth-card">
-        <div className="tabs" role="tablist">
+      <section className="auth-panel">
+        <div className="auth-card">
+        <h2 className="auth-title">{isRegister ? 'Create your agent account' : 'Sign in to start collecting'}</h2>
+        <p className="muted">{isRegister ? 'Your school gives you its client ID.' : 'Use the client ID your school gave you.'}</p>
+        <div className="tabs" role="tablist" aria-label="Account">
           <button role="tab" aria-selected={!isRegister} className={!isRegister ? 'active' : ''} onClick={() => switchMode('login')} type="button">
             Sign in
           </button>
@@ -132,13 +154,14 @@ export default function Auth({ onLogin, notice }: { onLogin: (s: Session) => voi
             </Field>
           )}
           <Field label="School client ID">
-            <input value={form.clientId} onChange={set('clientId')} autoCapitalize="none" autoComplete="organization" inputMode={isRegister ? 'numeric' : 'text'} placeholder="Provided by your school" required />
+            <input value={form.clientId} onChange={set('clientId')} autoCapitalize="none" autoComplete="organization" inputMode={isRegister ? 'numeric' : 'text'} required />
           </Field>
 
           <Button type="submit" className="btn-primary btn-block" loading={loading}>
             {isRegister ? 'Create account' : 'Sign in'}
           </Button>
         </form>
+        </div>
       </section>
     </main>
   )

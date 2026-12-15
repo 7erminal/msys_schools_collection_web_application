@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
 import { dateTime, money } from '../lib/store'
 import type { Collection } from '../lib/types'
-import { Logo } from './ui'
+import { Icon, Logo, Stamp } from './ui'
 
 const STATUS_LABEL = { success: 'Paid', failed: 'Failed', pending: 'Pending' } as const
-const STATUS_ICON = { success: '✓', failed: '✕', pending: '…' } as const
 
 export default function Receipt({ item, onClose }: { item: Collection; onClose: () => void }) {
   useEffect(() => {
@@ -36,9 +35,8 @@ export default function Receipt({ item, onClose }: { item: Collection; onClose: 
         </header>
 
         <div className={`receipt-amount is-${item.status}`}>
-          <span className="tick" aria-hidden="true">{STATUS_ICON[item.status]}</span>
           <b>{money(item.amount, item.currency)}</b>
-          <small>{STATUS_LABEL[item.status]}</small>
+          <Stamp status={item.status}>{STATUS_LABEL[item.status]}</Stamp>
         </div>
 
         <dl>
@@ -52,7 +50,10 @@ export default function Receipt({ item, onClose }: { item: Collection; onClose: 
 
         <footer className="no-print">
           <button className="btn btn-ghost" onClick={onClose} type="button">Close</button>
-          <button className="btn btn-primary" onClick={() => window.print()} type="button">Print / Save PDF</button>
+          <button className="btn btn-primary" onClick={() => window.print()} type="button" autoFocus>
+            <Icon name="print" />
+            <span>Print receipt</span>
+          </button>
         </footer>
       </div>
     </div>

@@ -119,7 +119,7 @@ const bodySaysFailed = (data: unknown): boolean => {
  * `auth`: pass the session (or fresh login tokens) for authenticated calls.
  * The live tokens are preferred over the ones passed in, as those may be stale after a refresh.
  */
-async function request<T>(method: 'GET' | 'POST', path: string, body?: object, auth?: Tokens, isRetry = false): Promise<T> {
+async function request<T>(method: 'GET' | 'POST', path: string, body?: object, auth?: Tokens, isRetry = false, customHeaders?: Record<string, string>): Promise<T> {
   if (MOCK) return mockRequest(path, body) as Promise<T>
   const sent = auth ? (live ?? auth) : undefined
 
@@ -131,6 +131,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object, a
         Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(sent ? { Authorization: `${sent.tokenType || 'Bearer'} ${sent.token}` } : {}),
+        ...customHeaders,
       },
       body: body ? JSON.stringify(body) : undefined,
     })
@@ -158,7 +159,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object, a
               if (err instanceof ApiError && err.status === 0) throw err
               return null
             })
-      if (fresh) return request<T>(method, path, body, fresh, true)
+      if (fresh) return request<T>(method, path, body, fresh, true, customHeaders)
     }
     onUnauthorized()
     throw new ApiError('Your session has expired. Please sign in again.', 401)
@@ -249,8 +250,16 @@ export async function nameInquiry(mobileNumber: string, session: Session): Promi
   const res = await request<NameInquiryResponse>(
     'POST',
     ENDPOINTS.nameInquiry,
-    { MobileNumber: mobileNumber, ClientId: session.clientId },
+    {
+      MobileNumber: mobileNumber,
+      ClientId: session.clientId,
+    },
     session,
+    false,
+    {
+      phoneNumber: session.phoneNumber,
+      sourceSystem: 'SCHOOL_COLLECTION_WEB',
+    },
   )
   const name = (res.Result ?? '').trim()
   if (!name) throw new ApiError(res.StatusMessage || 'No name was found for this number.', 200)
@@ -272,16 +281,28 @@ export interface DepositInput {
  */
 export async function deposit(input: DepositInput, session: Session): Promise<Collection> {
   const isMomo = input.method === 'MOMO'
+  const networkCode = isMomo && input.telco ? input.telco.code : 'CASH'
   const body: AgentDepositRequest = {
     customerName: input.customerName,
     customerNumber: session.phoneNumber,
     amount: input.amount,
     destination: input.customerNumber,
-    source: isMomo && input.telco ? input.telco.code : 'CASH',
+    source: networkCode,
     payment_method: input.method,
     client_id: session.clientId,
   }
-  const res = await request<DepositResponse>('POST', ENDPOINTS.deposit, body, session)
+  const res = await request<DepositResponse>(
+    'POST',
+    ENDPOINTS.deposit,
+    body,
+    session,
+    false,
+    {
+      phoneNumber: session.phoneNumber,
+      sourceSystem: 'SCHOOL_COLLECTION_WEB',
+      network: networkCode,
+    },
+  )
   return {
     reference: res.Result?.TransactionReference || '—',
     date: new Date().toISOString(),

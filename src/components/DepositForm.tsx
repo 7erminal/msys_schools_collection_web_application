@@ -3,7 +3,7 @@ import { deposit, errorMessage, nameInquiry, TELCOS } from '../lib/api'
 import { money } from '../lib/store'
 import type { Collection, PaymentMethod, Session, TelcoId } from '../lib/types'
 import TelcoLogo from './TelcoLogo'
-import { Alert, Button, Field } from './ui'
+import { Alert, Button, Field, Icon, Stamp } from './ui'
 
 const PHONE_RE = /^0\d{9}$/
 
@@ -101,14 +101,14 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
   if (done)
     return (
       <section className="card success-card" role="status">
-        <div className="big-tick" aria-hidden="true">✓</div>
+        <Stamp status="success">Paid</Stamp>
         <h2>Payment successful</h2>
         <p className="success-amount">{money(done.amount, done.currency)}</p>
         <p className="muted">
           {done.customerName ? `from ${done.customerName} ` : ''}to <b>{done.school}</b>
         </p>
         <p className="muted small">{done.statusText}</p>
-        <p className="ref">Ref: {done.reference}</p>
+        <p className="ref">Reference <span>{done.reference}</span></p>
         <div className="actions">
           <button className="btn btn-ghost" onClick={() => onViewReceipt(done)} type="button">View receipt</button>
           <button className="btn btn-primary" onClick={reset} type="button" autoFocus>New payment</button>
@@ -118,7 +118,7 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
 
   return (
     <form className="card" onSubmit={submit} noValidate>
-      <h2>New payment</h2>
+      <h2 className="form-title">New payment</h2>
       <p className="muted">
         Into <b>{session.schoolName}</b>'s account
       </p>
@@ -140,8 +140,9 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
               {TELCOS.map((t) => (
                 <button key={t.id} type="button" role="radio" aria-checked={telcoId === t.id}
                   className={`telco ${telcoId === t.id ? 'active' : ''}`} onClick={() => setTelcoId(t.id)} disabled={submitting}>
-                  <TelcoLogo id={t.id} />
+                  <TelcoLogo id={t.id} size={48} />
                   <span>{t.label} <small>{t.sub}</small></span>
+                  {telcoId === t.id && <Icon name="check" className="telco-check" />}
                 </button>
               ))}
             </div>
@@ -157,11 +158,11 @@ export default function DepositForm({ session, onCollected, onViewReceipt }: Pro
           )}
 
           {lookup.status === 'loading' && (
-            <div className="lookup"><span className="spinner dark" /> Checking number…</div>
+            <div className="lookup" role="status"><span className="spinner dark" aria-hidden="true" /> Checking number…</div>
           )}
           {verified && (
             <div className="lookup lookup-ok">
-              <span className="avatar" aria-hidden="true">✓</span>
+              <span className="avatar" aria-hidden="true"><Icon name="check" /></span>
               <div><small>Account name</small><strong>{lookup.name}</strong></div>
             </div>
           )}
